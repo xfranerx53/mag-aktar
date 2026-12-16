@@ -1,0 +1,14 @@
+name = "mag-aktar"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "mag-aktar"
+
+[vars]
+ALLOWED_ORIGINS = "https://xfranerx53.github.io"
+
+[triggers]
+crons = ["17 * * * *"]

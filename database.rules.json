@@ -1,0 +1,20 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$room": {
+        ".validate": "$room.length >= 20 && $room.length <= 64",
+        ".read": "auth != null",
+        ".write": "auth != null"
+      }
+    },
+    "pairs": {
+      "$code": {
+        ".validate": "$code.length == 8",
+        ".read": "auth != null",
+        ".write": "auth != null && (!data.exists() || data.child('exp').val() < now)"
+      }
+    }
+  }
+}

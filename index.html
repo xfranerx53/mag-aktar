@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111b21">
+<title>MAG Aktar</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+:root{--bg:#0b141a;--panel:#111b21;--panel2:#202c33;--line:#222d34;--txt:#e9edef;--mut:#8696a0;--grn:#00a884;--out:#005c4b;--warn:#f5a524;--bad:#f15c6d;--r:14px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 system-ui,Segoe UI,Roboto,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+#app{height:100%;display:flex;flex-direction:column;max-width:900px;margin:0 auto;background:var(--bg);position:relative}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line);padding-top:max(10px,env(safe-area-inset-top))}
+header .logo{width:34px;height:34px;border-radius:10px;background:var(--grn);display:grid;place-items:center;font-weight:800}
+header .t{flex:1;min-width:0}
+header .t b{display:block;font-size:16px}
+header .t small{color:var(--mut);display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mut);display:inline-block}
+.dot.on{background:#25d366}
+.ib{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-size:19px}
+.ib:hover{background:var(--panel2)}
+#banner{display:none;padding:8px 14px;font-size:13px;gap:10px;align-items:center;justify-content:space-between}
+#banner.warn{display:flex;background:#3a2c0b;color:#ffd27a}
+#banner.bad{display:flex;background:#3d151b;color:#ffb3bc}
+#banner button{background:rgba(255,255,255,.12);padding:5px 10px;border-radius:8px;white-space:nowrap}
+#feed{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:8px;background:radial-gradient(circle at 20% 0,#0f1d24,#0b141a 60%)}
+.empty{margin:auto;text-align:center;color:var(--mut);max-width:290px}
+.empty .big{font-size:44px;margin-bottom:6px}
+.msg{max-width:min(82%,520px);padding:8px 10px 6px;border-radius:12px;background:var(--panel2);align-self:flex-start;word-break:break-word;position:relative}
+.msg.me{background:var(--out);align-self:flex-end}
+.msg .who{font-size:12px;color:#53bdeb;margin-bottom:2px}
+.msg .meta{font-size:11px;color:var(--mut);margin-top:4px;display:flex;gap:8px;justify-content:flex-end;align-items:center}
+.msg.me .meta{color:#9fd5c6}
+.msg .txt{white-space:pre-wrap}
+.msg .txt a{color:#7dc4ff}
+.file{display:flex;gap:10px;align-items:center;min-width:220px}
+.file .ico{width:42px;height:42px;border-radius:10px;background:rgba(255,255,255,.08);display:grid;place-items:center;font-size:21px;flex:none}
+.file .info{flex:1;min-width:0}
+.file .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file .sz{font-size:12px;color:var(--mut)}
+.msg.me .file .sz{color:#9fd5c6}
+.prev{max-width:100%;max-height:260px;border-radius:8px;margin:2px 0 6px;display:block}
+.bar{height:5px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;width:0;background:var(--grn);transition:width .15s}
+.acts{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.btn{background:var(--grn);color:#fff;padding:7px 13px;border-radius:9px;font-weight:600;font-size:13px}
+.btn.sec{background:rgba(255,255,255,.1)}
+.btn.bad{background:#5a1f28}
+.btn:disabled{opacity:.5}
+.state{font-size:12px;color:var(--mut);margin-top:4px}
+.state.err{color:#ffb3bc}
+.day{align-self:center;font-size:12px;color:var(--mut);background:var(--panel);padding:3px 10px;border-radius:8px;margin:6px 0}
+footer{display:flex;gap:8px;padding:8px 10px;background:var(--panel);align-items:flex-end;padding-bottom:max(8px,env(safe-area-inset-bottom))}
+footer textarea{flex:1;resize:none;max-height:140px;min-height:42px;border:0;outline:0;background:var(--panel2);color:var(--txt);border-radius:21px;padding:10px 16px;font:inherit}
+footer .send{width:42px;height:42px;border-radius:50%;background:var(--grn);display:grid;place-items:center;font-size:18px;flex:none}
+#drop{position:absolute;inset:0;background:rgba(0,168,132,.18);border:3px dashed var(--grn);display:none;place-items:center;font-size:22px;font-weight:700;z-index:30;backdrop-filter:blur(2px)}
+#drop.on{display:grid}
+.sheet{position:absolute;inset:0;background:var(--bg);z-index:20;display:none;flex-direction:column;overflow:hidden}
+.sheet.on{display:flex}
+.sheet .hd{display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--panel);padding-top:max(10px,env(safe-area-inset-top))}
+.sheet .hd b{flex:1;font-size:17px}
+.sheet .bd{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+.card h3{margin:0 0 8px;font-size:14px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:5px 0}
+.row span:last-child{color:var(--mut);text-align:right}
+.meter{height:12px;border-radius:7px;background:#0b141a;overflow:hidden;margin:8px 0 4px}
+.meter i{display:block;height:100%;width:0;background:var(--grn);transition:width .4s,background .3s}
+.meter.warn i{background:var(--warn)}.meter.bad i{background:var(--bad)}
+input.in{width:100%;background:var(--panel2);border:0;border-radius:10px;padding:11px 13px;color:var(--txt);font:inherit;outline:0}
+#pair{position:absolute;inset:0;background:var(--bg);z-index:25;display:none;overflow-y:auto;padding:22px 18px;padding-top:max(22px,env(safe-area-inset-top))}
+#pair.on{display:block}
+#pair .w{max-width:430px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+#pair h1{margin:0;font-size:26px}
+#pair p{color:var(--mut);margin:0}
+#qr{background:#fff;border-radius:14px;padding:12px;width:fit-content;margin:4px auto}
+#qr svg,#qr img{display:block;width:200px;height:200px}
+.code{font:700 30px/1 ui-monospace,Consolas,monospace;letter-spacing:.14em;text-align:center;background:var(--panel2);border-radius:12px;padding:14px 8px}
+.list{display:flex;flex-direction:column;gap:6px}
+.li{display:flex;align-items:center;gap:10px;background:var(--panel2);border-radius:10px;padding:8px 10px}
+.li .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#233138;padding:10px 16px;border-radius:12px;z-index:50;display:none;max-width:88%;box-shadow:0 6px 24px #0008}
+.hint{font-size:12px;color:var(--mut)}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="logo">⇄</div>
+    <div class="t"><b>MAG Aktar</b><small><span class="dot" id="pdot"></span><span id="pstat">Bağlanıyor…</span></small></div>
+    <button class="ib" id="bSet" title="Ayarlar ve kota">⚙</button>
+  </header>
+  <div id="banner"><span id="bannerTxt"></span><button id="bannerBtn">Temizle</button></div>
+  <div id="feed"></div>
+  <footer>
+    <button class="ib" id="bAttach" title="Dosya ekle">📎</button>
+    <textarea id="inp" rows="1" placeholder="Mesaj yaz veya dosya sürükle"></textarea>
+    <button class="send" id="bSend" title="Gönder">➤</button>
+  </footer>
+  <input type="file" id="file" multiple hidden>
+  <div id="drop">Dosyaları buraya bırak</div>
+
+  <div class="sheet" id="sheet">
+    <div class="hd"><button class="ib" id="bBack">←</button><b>Ayarlar ve kota</b></div>
+    <div class="bd">
+      <div class="card">
+        <h3>Bu cihaz</h3>
+        <input class="in" id="devName" maxlength="24" placeholder="Cihaz adı">
+        <div class="hint" style="margin-top:8px">Diğer cihazda bu ad ile görünürsün.</div>
+      </div>
+      <div class="card">
+        <h3>Bağlı cihazlar</h3>
+        <div class="list" id="devList"></div>
+        <div class="acts"><button class="btn" id="bAdd">+ Yeni cihaz ekle</button></div>
+      </div>
+      <div class="card" id="cloudCard">
+        <h3>Bulut yedek kotası</h3>
+        <div id="cloudOff" class="hint" style="display:none">Bulut yedek henüz kurulu değil. Şu an yalnızca iki cihaz da açıkken doğrudan aktarım çalışır.</div>
+        <div id="cloudOn">
+          <div class="row"><b id="qTxt">—</b><span id="qPct"></span></div>
+          <div class="meter" id="qMeter"><i id="qBar"></i></div>
+          <div class="row"><span>Senin dosyaların</span><span id="qMine">—</span></div>
+          <div class="row"><span>Tek dosya sınırı</span><span id="qMax">—</span></div>
+          <div class="row"><span>Otomatik silinme</span><span id="qTtl">—</span></div>
+          <div class="hint">%70'te sarı, %90'da kırmızı uyarı çıkar. %90'ı geçince en eski dosyalar kendiliğinden silinir. Kota dolarsa bulut yükleme durur, doğrudan aktarım devam eder.</div>
+          <div class="acts"><button class="btn sec" id="bRefresh">Yenile</button><button class="btn" id="bClean">Bulut dosyalarını yönet</button></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Mesaj kaydı (Firebase)</h3>
+        <div class="row"><span>Kayıtlı öğe</span><span id="fbCount">—</span></div>
+        <div class="row"><span>Saklama</span><span>En fazla 300 öğe / 14 gün</span></div>
+        <div class="hint">Yalnızca mesaj ve dosya bilgisi tutulur, dosyanın kendisi tutulmaz. Sınıra yaklaşınca eskiler otomatik silinir.</div>
+        <div class="acts"><button class="btn sec" id="bClearFeed">Tüm sohbeti temizle</button></div>
+      </div>
+      <div class="card">
+        <h3>Hesap</h3>
+        <div class="acts"><button class="btn bad" id="bUnpair">Eşleşmeyi bu cihazdan kaldır</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet" id="cleanSheet">
+    <div class="hd"><button class="ib" id="bCBack">←</button><b>Bulut dosyaları</b></div>
+    <div class="bd"><div class="list" id="cloudList"></div>
+      <div class="acts"><button class="btn bad" id="bOld">En eski yarısını sil</button><button class="btn bad" id="bAll">Hepsini sil</button></div></div>
+  </div>
+
+  <div id="pair">
+    <div class="w" id="pairHome">
+      <h1>MAG Aktar</h1>
+      <p>Telefon ve bilgisayar arasında dosya, fotoğraf ve not aktar. Hesap yok, ücretsiz.</p>
+      <button class="btn" style="padding:14px" id="pNew">Bu cihazdan yeni eşleşme başlat</button>
+      <button class="btn sec" style="padding:14px" id="pJoin">Kodum var, katıl</button>
+      <p class="hint" id="pErr"></p>
+    </div>
+    <div class="w" id="pairShow" style="display:none">
+      <h1>Diğer cihazı bağla</h1>
+      <p>Telefonun kamerasıyla QR kodu okut ya da diğer cihazda <b>MAG Aktar</b>'ı açıp bu kodu yaz. Kod 10 dakika geçerli.</p>
+      <div id="qr"></div>
+      <div class="code" id="pCode">••••-••••</div>
+      <p class="hint" id="pLink" style="word-break:break-all"></p>
+      <div class="acts"><button class="btn sec" id="pCopy">Bağlantıyı kopyala</button><button class="btn" id="pDone">Sohbete geç</button></div>
+    </div>
+    <div class="w" id="pairEnter" style="display:none">
+      <h1>Koda katıl</h1>
+      <p>Diğer cihazda görünen 8 haneli kodu yaz.</p>
+      <input class="in" id="pIn" maxlength="9" placeholder="ABCD-EFGH" autocapitalize="characters" style="font:700 24px ui-monospace,Consolas,monospace;text-align:center;letter-spacing:.1em">
+      <div class="acts"><button class="btn" id="pGo">Katıl</button><button class="btn sec" id="pBack">Geri</button></div>
+      <p class="hint" id="pErr2"></p>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth, signInAnonymously} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getDatabase, ref, push, set, update, remove, get, onChildAdded, onChildChanged, onChildRemoved, onValue, onDisconnect, query, limitToLast, orderByChild, endAt} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+const $ = s => document.querySelector(s);
+const LS = localStorage;
+const CFG = window.CFG || {};
+const WORKER = (CFG.workerUrl || '').replace(/\/$/, '');
+const CHUNK = 8 * 1024 * 1024;         // bulut parçası
+const P2P_CHUNK = 64 * 1024;           // doğrudan aktarım parçası
+const AUTO_MEM_LIMIT = 150 * 1024 * 1024;
+const FEED_MAX = 300, FEED_DAYS = 14;
+const ALPH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function rnd(n, a) { a = a || 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'; const b = crypto.getRandomValues(new Uint8Array(n)); let s = ''; for (const x of b) s += a[x % a.length]; return s; }
+const fmt = n => { if (n == null) return '—'; const u = ['B', 'KB', 'MB', 'GB']; let i = 0; while (n >= 1024 && i < 3) { n /= 1024; i++; } return (n >= 100 || i === 0 ? Math.round(n) : n.toFixed(1)) + ' ' + u[i]; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const linkify = s => esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function toast(t, ms) { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', ms || 3500); }
+const isMobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
+const icoFor = (n, m) => /^image\//.test(m) ? '🖼' : /^video\//.test(m) ? '🎞' : /^audio\//.test(m) ? '🎵' : /pdf/.test(m) ? '📕' : /zip|rar|7z|tar/.test(n) ? '🗜' : /\.(xlsx?|csv)$/i.test(n) ? '📊' : /\.(docx?|txt|rtf)$/i.test(n) ? '📄' : '📁';
+
+const S = {
+  room: LS.mag_room || '',
+  dev: LS.mag_dev || (LS.mag_dev = rnd(12)),
+  name: LS.mag_name || (isMobile ? 'Telefon' : 'Bilgisayar'),
+};
+const outbox = new Map();     // fid -> File (gönderen belleği)
+const items = new Map();      // fid -> feed verisi
+const els = new Map();        // fid -> DOM
+const devices = {};           // id -> {name,online}
+const rx = new Map();         // alıcı durumları
+const tx = new Map();         // gönderen bağlantıları
+let db, myFeedRef, usage = null, iceExtra = null, started = false;
+
+if (!CFG.firebase || !CFG.firebase.apiKey) {
+  document.body.innerHTML = '<div style="padding:30px;font:16px system-ui;color:#e9edef;background:#0b141a;height:100%">MAG Aktar kurulumu tamamlanmamış (config.js boş).</div>';
+  throw new Error('config boş');
+}
+
+const app = initializeApp(CFG.firebase);
+db = getDatabase(app);
+const authReady = signInAnonymously(getAuth(app));
+
+/* ---------------- Eşleşme ---------------- */
+function show(id) { for (const x of ['pairHome', 'pairShow', 'pairEnter']) $('#' + x).style.display = x === id ? '' : 'none'; }
+function fmtCode(c) { return c.slice(0, 4) + '-' + c.slice(4); }
+const joinUrl = room => location.origin + location.pathname + '#join=' + room;
+
+async function newPairing() {
+  await authReady;
+  if (!S.room) { S.room = rnd(32); LS.mag_room = S.room; }
+  const code = rnd(8, ALPH);
+  await set(ref(db, 'pairs/' + code), { room: S.room, exp: Date.now() + 10 * 60 * 1000 });
+  $('#pCode').textContent = fmtCode(code);
+  const url = joinUrl(S.room);
+  $('#pLink').textContent = url;
+  const q = qrcode(0, 'M'); q.addData(url); q.make();
+  $('#qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+  $('#qr svg').setAttribute('viewBox', '0 0 ' + q.getModuleCount() * 4 + ' ' + q.getModuleCount() * 4);
+  show('pairShow');
+  $('#pair').classList.add('on');
+}
+async function joinWithCode(raw) {
+  const code = raw.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  if (code.length !== 8) throw new Error('Kod 8 haneli olmalı');
+  await authReady;
+  const s = await get(ref(db, 'pairs/' + code));
+  const v = s.val();
+  if (!v || v.exp < Date.now()) throw new Error('Kod geçersiz veya süresi dolmuş');
+  S.room = v.room; LS.mag_room = S.room;
+}
+$('#pNew').onclick = () => newPairing().catch(e => $('#pErr').textContent = e.message);
+$('#pJoin').onclick = () => show('pairEnter');
+$('#pBack').onclick = () => show('pairHome');
+$('#pGo').onclick = async () => { try { await joinWithCode($('#pIn').value); $('#pair').classList.remove('on'); start(); } catch (e) { $('#pErr2').textContent = e.message; } };
+$('#pDone').onclick = () => { $('#pair').classList.remove('on'); start(); };
+$('#pCopy').onclick = () => { navigator.clipboard.writeText($('#pLink').textContent); toast('Bağlantı kopyalandı'); };
+$('#bAdd').onclick = () => { $('#sheet').classList.remove('on'); newPairing(); };
+$('#bUnpair').onclick = () => { if (confirm('Bu cihazdaki eşleşme kaldırılsın mı? Diğer cihaz etkilenmez.')) { delete LS.mag_room; location.hash = ''; location.reload(); } };
+
+/* ---------------- Başlangıç ---------------- */
+async function boot() {
+  const m = location.hash.match(/join=([A-Za-z0-9_-]{20,64})/);
+  if (m) { S.room = m[1]; LS.mag_room = S.room; history.replaceState(null, '', location.pathname + location.search); }
+  if (!S.room) { show('pairHome'); $('#pair').classList.add('on'); return; }
+  start();
+}
+
+async function start() {
+  if (started) return; started = true;
+  await authReady;
+  const base = 'rooms/' + S.room;
+  // Varlık
+  const me = ref(db, base + '/devices/' + S.dev);
+  onValue(ref(db, '.info/connected'), s => {
+    if (s.val()) { onDisconnect(me).update({ online: false, seen: Date.now() }); set(me, { name: S.name, online: true, seen: Date.now(), mobile: isMobile }); }
+  });
+  onValue(ref(db, base + '/devices'), s => {
+    for (const k in devices) delete devices[k];
+    s.forEach(c => { devices[c.key] = c.val(); });
+    renderPeers();
+  });
+  // Akış
+  myFeedRef = ref(db, base + '/feed');
+  const q = query(myFeedRef, limitToLast(FEED_MAX));
+  onChildAdded(q, s => addItem(s.key, s.val()));
+  onChildChanged(q, s => updItem(s.key, s.val()));
+  onChildRemoved(q, s => delItem(s.key));
+  // Sinyal
+  onChildAdded(ref(db, base + '/sig/' + S.dev), s => { const v = s.val(); remove(s.ref); if (v && Date.now() - (v.ts || 0) < 60000) handleSig(v); });
+  trimFeed();
+  loadIce();
+  refreshUsage();
+  setInterval(refreshUsage, 120000);
+  consumeShare();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+}
+
+function renderPeers() {
+  const others = Object.entries(devices).filter(([k]) => k !== S.dev);
+  const on = others.filter(([, v]) => v.online);
+  $('#pdot').classList.toggle('on', on.length > 0);
+  $('#pstat').textContent = !others.length ? 'Henüz başka cihaz yok' : on.length ? on.map(([, v]) => v.name).join(', ') + ' çevrimiçi' : 'Diğer cihaz çevrimdışı' + (WORKER ? ' (dosyalar bulutta bekler)' : '');
+  const l = $('#devList'); l.innerHTML = '';
+  for (const [k, v] of Object.entries(devices)) {
+    const d = document.createElement('div'); d.className = 'li';
+    d.innerHTML = `<span class="dot ${v.online ? 'on' : ''}"></span><span class="nm">${esc(v.name || '?')}${k === S.dev ? ' (bu cihaz)' : ''}</span><span class="hint">${v.mobile ? 'telefon' : 'bilgisayar'}</span>`;
+    if (k !== S.dev) { const b = document.createElement('button'); b.className = 'btn sec'; b.textContent = 'Sil'; b.onclick = () => { remove(ref(db, 'rooms/' + S.room + '/devices/' + k)); }; d.appendChild(b); }
+    l.appendChild(d);
+  }
+}
+const peersOnline = () => Object.entries(devices).filter(([k, v]) => k !== S.dev && v.online).length > 0;
+
+/* ---------------- Akış ---------------- */
+let lastDay = '';
+function addItem(id, v) {
+  if (els.has(id)) return updItem(id, v);
+  items.set(id, v);
+  const feed = $('#feed');
+  const e0 = feed.querySelector('.empty'); if (e0) e0.remove();
+  const day = new Date(v.ts).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
+  if (day !== lastDay) { lastDay = day; const d = document.createElement('div'); d.className = 'day'; d.textContent = day; feed.appendChild(d); }
+  const el = document.createElement('div'); el.dataset.id = id;
+  els.set(id, el); feed.appendChild(el);
+  renderItem(id);
+  feed.scrollTop = feed.scrollHeight;
+  $('#fbCount').textContent = items.size;
+}
+function updItem(id, v) { items.set(id, v); renderItem(id); }
+function delItem(id) { items.delete(id); const e = els.get(id); if (e) e.remove(); els.delete(id); rx.delete(id); $('#fbCount').textContent = items.size; }
+
+function renderItem(id) {
+  const v = items.get(id), el = els.get(id); if (!el || !v) return;
+  const mine = v.from === S.dev;
+  el.className = 'msg' + (mine ? ' me' : '');
+  const who = mine ? '' : `<div class="who">${esc(v.fromName || 'Cihaz')}</div>`;
+  const t = new Date(v.ts).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  const st = rx.get(id) || {};
+  let body = '';
+  if (v.kind === 'text') {
+    body = `<div class="txt">${linkify(v.text)}</div>`;
+  } else {
+    const done = st.url || (mine && outbox.has(id));
+    const prev = st.url && /^image\//.test(v.mime) ? `<img class="prev" src="${st.url}">` : '';
+    body = prev + `<div class="file"><div class="ico">${icoFor(v.name, v.mime)}</div><div class="info"><div class="nm">${esc(v.name)}</div><div class="sz">${fmt(v.size)}${v.cloud ? ' · bulutta' : ''}</div></div></div>`;
+    if (st.busy) body += `<div class="bar"><i style="width:${Math.round((st.p || 0) * 100)}%"></i></div><div class="state">${esc(st.msg || 'Aktarılıyor…')} ${Math.round((st.p || 0) * 100)}%</div>`;
+    else if (st.err) body += `<div class="state err">${esc(st.err)}</div>`;
+    else if (v.upl && v.upl.busy) body += `<div class="bar"><i style="width:${Math.round(v.upl.p * 100)}%"></i></div><div class="state">Buluta yükleniyor…</div>`;
+    const acts = [];
+    if (st.url) acts.push(`<a class="btn" href="${st.url}" download="${esc(v.name)}">Kaydet</a>`);
+    else if (!mine && !st.busy) acts.push(`<button class="btn" data-a="get">İndir</button>`);
+    if (mine && v.cloud && !outbox.has(id) && false) acts.push('');
+    acts.push(`<button class="btn sec" data-a="del">Sil</button>`);
+    body += `<div class="acts">${acts.join('')}</div>`;
+    if (mine && v.got) body += `<div class="state">✓ ${Object.keys(v.got).length} cihaz aldı</div>`;
+  }
+  el.innerHTML = who + body + `<div class="meta"><span>${t}</span></div>`;
+  const g = el.querySelector('[data-a=get]'); if (g) g.onclick = () => getFile(id, true);
+  const d = el.querySelector('[data-a=del]'); if (d) d.onclick = () => deleteItem(id);
+  if (!mine && v.kind === 'file' && !st.busy && !st.url && !st.err && !st.auto && v.size <= AUTO_MEM_LIMIT && (peersOnline() || v.cloud)) { st.auto = true; rx.set(id, st); getFile(id, false); }
+}
+function setRx(id, patch) { const s = Object.assign(rx.get(id) || {}, patch); rx.set(id, s); renderItem(id); }
+
+async function deleteItem(id) {
+  const v = items.get(id);
+  if (v && v.cloud && WORKER) fetch(WORKER + '/f/' + id, { method: 'DELETE', headers: { 'X-Room': S.room } }).then(refreshUsage).catch(() => { });
+  outbox.delete(id);
+  await remove(ref(db, 'rooms/' + S.room + '/feed/' + id));
+}
+
+async function trimFeed() {
+  const cut = Date.now() - FEED_DAYS * 86400000;
+  const s = await get(query(myFeedRef, orderByChild('ts'), endAt(cut)));
+  s.forEach(c => { const v = c.val(); if (v.cloud && WORKER) fetch(WORKER + '/f/' + c.key, { method: 'DELETE', headers: { 'X-Room': S.room } }).catch(() => { }); remove(c.ref); });
+}
+$('#bClearFeed').onclick = async () => {
+  if (!confirm('Tüm sohbet ve buluttaki dosyalar silinsin mi?')) return;
+  for (const [id, v] of items) if (v.cloud && WORKER) fetch(WORKER + '/f/' + id, { method: 'DELETE', headers: { 'X-Room': S.room } }).catch(() => { });
+  await remove(myFeedRef); toast('Sohbet temizlendi'); setTimeout(refreshUsage, 1500);
+};
+
+/* ---------------- Gönderme ---------------- */
+async function sendText(text) {
+  text = text.trim(); if (!text) return;
+  const r = push(myFeedRef);
+  await set(r, { kind: 'text', text: text.slice(0, 20000), from: S.dev, fromName: S.name, ts: Date.now() });
+}
+async function sendFiles(files) {
+  for (const f of files) {
+    const r = push(myFeedRef), id = r.key;
+    outbox.set(id, f);
+    const online = peersOnline();
+    await set(r, { kind: 'file', name: f.name, size: f.size, mime: f.type || 'application/octet-stream', from: S.dev, fromName: S.name, ts: Date.now() });
+    // Karşı taraf kapalıysa buluta bırak
+    if (!online) {
+      if (!WORKER) { toast('Diğer cihaz çevrimdışı. Açılınca dosyayı isteyecek; bu sayfayı kapatma.', 6000); }
+      else uploadCloud(id, f).catch(e => toast('Bulut yükleme: ' + e.message, 6000));
+    }
+  }
+}
+async function uploadCloud(id, f) {
+  const u = await refreshUsage();
+  if (!u) throw new Error('bulut erişilemiyor');
+  if (f.size > u.maxFile) throw new Error('Dosya bulut sınırını (' + fmt(u.maxFile) + ') aşıyor; doğrudan aktarım gerekir');
+  if (u.used + f.size > u.cap) throw new Error('Bulut kotası dolu; eski dosyaları sil');
+  const n = Math.max(1, Math.ceil(f.size / CHUNK));
+  const upd = p => update(ref(db, 'rooms/' + S.room + '/feed/' + id), { upl: { busy: p < 1, p } });
+  for (let i = 0; i < n; i++) {
+    const part = f.slice(i * CHUNK, (i + 1) * CHUNK);
+    let ok = false, err;
+    for (let t = 0; t < 3 && !ok; t++) {
+      try {
+        const r = await fetch(`${WORKER}/up/${id}/${i}`, { method: 'PUT', headers: { 'X-Room': S.room, 'X-Total': String(f.size) }, body: part });
+        if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || r.status); }
+        ok = true;
+      } catch (e) { err = e; await sleep(800 * (t + 1)); }
+    }
+    if (!ok) { await update(ref(db, 'rooms/' + S.room + '/feed/' + id), { upl: null }); fetch(`${WORKER}/f/${id}`, { method: 'DELETE', headers: { 'X-Room': S.room } }).catch(() => { }); throw err; }
+    if (n > 1 && i < n - 1) upd((i + 1) / n);
+  }
+  await update(ref(db, 'rooms/' + S.room + '/feed/' + id), { cloud: n, upl: null });
+  refreshUsage();
+}
+
+$('#bSend').onclick = () => { const t = $('#inp').value; if (t.trim()) { sendText(t); $('#inp').value = ''; autoGrow(); } };
+$('#inp').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !isMobile) { e.preventDefault(); $('#bSend').click(); } });
+const autoGrow = () => { const t = $('#inp'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 140) + 'px'; };
+$('#inp').addEventListener('input', autoGrow);
+$('#bAttach').onclick = () => $('#file').click();
+$('#file').onchange = e => { sendFiles([...e.target.files]); e.target.value = ''; };
+$('#inp').addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])]; if (f.length) { e.preventDefault(); sendFiles(f); } });
+let dragN = 0;
+addEventListener('dragenter', e => { e.preventDefault(); dragN++; $('#drop').classList.add('on'); });
+addEventListener('dragleave', e => { dragN--; if (dragN <= 0) { dragN = 0; $('#drop').classList.remove('on'); } });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); dragN = 0; $('#drop').classList.remove('on'); const f = [...(e.dataTransfer?.files || [])]; if (f.length) sendFiles(f); });
+
+async function consumeShare() {
+  if (!/[?&]share=1/.test(location.search)) return;
+  history.replaceState(null, '', location.pathname);
+  try {
+    const c = await caches.open('mag-aktar-inbox');
+    const files = [];
+    for (const k of await c.keys()) {
+      if (k.url.endsWith('/inbox/text')) { const t = await (await c.match(k)).text(); sendText(t); }
+      else { const r = await c.match(k); const b = await r.blob(); files.push(new File([b], decodeURIComponent(r.headers.get('x-name') || 'dosya'), { type: b.type })); }
+      await c.delete(k);
+    }
+    if (files.length) sendFiles(files);
+  } catch (e) { }
+}
+
+/* ---------------- İndirme / alma ---------------- */
+async function getFile(id, gesture) {
+  const v = items.get(id); if (!v) return;
+  const st = rx.get(id) || {};
+  if (st.busy || st.url) return;
+  const sender = devices[v.from];
+  const senderOn = sender && sender.online;
+  // Önce doğrudan, olmazsa bulut
+  if (senderOn) {
+    setRx(id, { busy: true, p: 0, msg: 'Bağlanılıyor…', err: null });
+    try { await receiveP2P(id, v, gesture); return; }
+    catch (e) { if (!v.cloud) { setRx(id, { busy: false, err: 'Doğrudan bağlantı kurulamadı: ' + e.message + (WORKER ? '' : ' (bulut yedek kurulu değil)') }); return; } }
+  }
+  if (v.cloud && WORKER) {
+    try { await receiveCloud(id, v); } catch (e) { setRx(id, { busy: false, err: 'Bulut: ' + e.message }); }
+  } else if (!senderOn) {
+    setRx(id, { busy: false, err: 'Gönderen cihaz çevrimdışı. Açılınca tekrar dene.' });
+  }
+}
+
+async function receiveCloud(id, v) {
+  setRx(id, { busy: true, p: 0, msg: 'Buluttan indiriliyor…', err: null });
+  const parts = [];
+  for (let i = 0; i < v.cloud; i++) {
+    const r = await fetch(`${WORKER}/dl/${id}/${i}`, { headers: { 'X-Room': S.room } });
+    if (!r.ok) throw new Error(r.status === 404 ? 'dosya bulutta artık yok (süresi dolmuş)' : r.status);
+    parts.push(await r.blob());
+    setRx(id, { p: (i + 1) / v.cloud });
+  }
+  finish(id, v, new Blob(parts, { type: v.mime }));
+}
+
+function finish(id, v, blob) {
+  const url = URL.createObjectURL(blob);
+  setRx(id, { busy: false, url, p: 1 });
+  update(ref(db, 'rooms/' + S.room + '/feed/' + id + '/got'), { [S.dev]: true });
+}
+
+async function loadIce() {
+  if (!WORKER) return;
+  try { const r = await fetch(WORKER + '/turn', { headers: { 'X-Room': S.room } }); const j = await r.json(); iceExtra = j.iceServers || []; } catch (e) { iceExtra = []; }
+}
+const iceCfg = () => ({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }, ...(iceExtra || [])] });
+const sigRef = to => ref(db, 'rooms/' + S.room + '/sig/' + to);
+const sendSig = (to, o) => push(sigRef(to), Object.assign({ from: S.dev, ts: Date.now() }, o));
+
+async function receiveP2P(id, v, gesture) {
+  await loadIceOnce();
+  let writer = null, handle = null;
+  if (v.size > AUTO_MEM_LIMIT && window.showSaveFilePicker && gesture) {
+    handle = await showSaveFilePicker({ suggestedName: v.name });
+    writer = await handle.createWritable();
+  } else if (v.size > AUTO_MEM_LIMIT && !window.showSaveFilePicker && isMobile) {
+    if (!v.cloud) throw new Error('çok büyük dosya için bilgisayardaki Chrome/Edge gerekir');
+  }
+  const pc = new RTCPeerConnection(iceCfg());
+  const key = v.from + ':' + id;
+  const ctx = { pc, key, chunks: [], got: 0, writer, handle, queue: Promise.resolve(), pending: [], done: null, fail: null };
+  rx.get(id).ctx = ctx;
+  const promise = new Promise((res, rej) => { ctx.done = res; ctx.fail = rej; });
+  pc.onicecandidate = e => { if (e.candidate) sendSig(v.from, { type: 'ice', fid: id, c: e.candidate.toJSON() }); };
+  pc.ondatachannel = e => {
+    const dc = e.channel; dc.binaryType = 'arraybuffer';
+    dc.onmessage = m => {
+      if (typeof m.data === 'string') {
+        const j = JSON.parse(m.data);
+        if (j.err) return ctx.fail(new Error(j.err));
+        if (j.done) { ctx.queue = ctx.queue.then(async () => {
+          if (ctx.writer) { await ctx.writer.close(); const f = await ctx.handle.getFile(); finish(id, v, f); }
+          else finish(id, v, new Blob(ctx.chunks, { type: v.mime }));
+          dc.send(JSON.stringify({ ok: true })); ctx.done();
+        }).catch(ctx.fail); }
+        return;
+      }
+      ctx.got += m.data.byteLength;
+      if (ctx.writer) { const buf = m.data; ctx.queue = ctx.queue.then(() => ctx.writer.write(buf)); } else ctx.chunks.push(m.data);
+      const now = performance.now();
+      if (!ctx.t || now - ctx.t > 120) { ctx.t = now; setRx(id, { p: ctx.got / v.size, msg: 'Doğrudan alınıyor…' }); }
+    };
+  };
+  pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') ctx.fail(new Error('bağlantı kurulamadı')); };
+  ctx.ice = []; ctx.remote = false;
+  tx.set('r:' + key, ctx);
+  await sendSig(v.from, { type: 'req', fid: id });
+  const timer = setTimeout(() => ctx.fail(new Error('zaman aşımı (gönderen sayfası açık mı?)')), 25000);
+  ctx.timer = timer;
+  try { await promise; } finally { clearTimeout(timer); tx.delete('r:' + key); try { pc.close(); } catch (e) { } if (ctx.writer && !rx.get(id)?.url) { try { await ctx.writer.abort(); } catch (e) { } } }
+}
+async function loadIceOnce() { if (iceExtra === null) await loadIce(); }
+
+async function handleSig(m) {
+  const key = m.from + ':' + m.fid;
+  if (m.type === 'req') return serveFile(m);
+  if (m.type === 'offer') {
+    const ctx = tx.get('r:' + key); if (!ctx) return;
+    await ctx.pc.setRemoteDescription(m.sdp); ctx.remote = true;
+    for (const c of ctx.ice) await ctx.pc.addIceCandidate(c).catch(() => { });
+    const ans = await ctx.pc.createAnswer(); await ctx.pc.setLocalDescription(ans);
+    sendSig(m.from, { type: 'answer', fid: m.fid, sdp: { type: ans.type, sdp: ans.sdp } });
+  } else if (m.type === 'answer') {
+    const ctx = tx.get('s:' + key); if (!ctx) return;
+    await ctx.pc.setRemoteDescription(m.sdp); ctx.remote = true;
+    for (const c of ctx.ice) await ctx.pc.addIceCandidate(c).catch(() => { });
+  } else if (m.type === 'ice') {
+    const ctx = tx.get('r:' + key) || tx.get('s:' + key); if (!ctx) return;
+    if (ctx.remote) ctx.pc.addIceCandidate(m.c).catch(() => { }); else ctx.ice.push(m.c);
+  }
+}
+
+async function serveFile(m) {
+  const file = outbox.get(m.fid);
+  const key = m.from + ':' + m.fid;
+  await loadIceOnce();
+  const pc = new RTCPeerConnection(iceCfg());
+  const ctx = { pc, ice: [], remote: false };
+  tx.set('s:' + key, ctx);
+  const dc = pc.createDataChannel('f', { ordered: true });
+  dc.binaryType = 'arraybuffer';
+  pc.onicecandidate = e => { if (e.candidate) sendSig(m.from, { type: 'ice', fid: m.fid, c: e.candidate.toJSON() }); };
+  const cleanup = () => { tx.delete('s:' + key); setTimeout(() => { try { pc.close(); } catch (e) { } }, 2000); };
+  dc.onmessage = e => { if (typeof e.data === 'string' && JSON.parse(e.data).ok) cleanup(); };
+  dc.onopen = async () => {
+    if (!file) { dc.send(JSON.stringify({ err: 'Dosya bu cihazın belleğinde yok (sayfa yenilenmiş olabilir)' })); return cleanup(); }
+    dc.bufferedAmountLowThreshold = 1 << 20;
+    let off = 0;
+    try {
+      while (off < file.size) {
+        const buf = await file.slice(off, off + P2P_CHUNK).arrayBuffer();
+        while (dc.bufferedAmount > 4 << 20) await new Promise(r => { dc.onbufferedamountlow = () => { dc.onbufferedamountlow = null; r(); }; });
+        if (dc.readyState !== 'open') return cleanup();
+        dc.send(buf); off += buf.byteLength;
+      }
+      dc.send(JSON.stringify({ done: true }));
+    } catch (e) { cleanup(); }
+  };
+  pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) cleanup(); };
+  const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+  sendSig(m.from, { type: 'offer', fid: m.fid, sdp: { type: offer.type, sdp: offer.sdp } });
+  setTimeout(() => { if (tx.get('s:' + key) === ctx && pc.connectionState !== 'connected') cleanup(); }, 60000);
+}
+
+/* ---------------- Kota ---------------- */
+async function refreshUsage() {
+  if (!WORKER) { $('#cloudOn').style.display = 'none'; $('#cloudOff').style.display = ''; return null; }
+  try {
+    const r = await fetch(WORKER + '/usage', { headers: { 'X-Room': S.room } });
+    if (!r.ok) throw new Error(r.status);
+    usage = await r.json();
+  } catch (e) { $('#qTxt').textContent = 'Kota okunamadı'; return usage; }
+  const u = usage, pct = u.used / u.cap;
+  $('#qTxt').textContent = fmt(u.used) + ' / ' + fmt(u.cap);
+  $('#qPct').textContent = '%' + Math.round(pct * 100);
+  $('#qBar').style.width = Math.min(100, pct * 100) + '%';
+  const m = $('#qMeter'); m.classList.toggle('warn', pct >= .7 && pct < .9); m.classList.toggle('bad', pct >= .9);
+  $('#qMine').textContent = u.mineFiles + ' dosya · ' + fmt(u.mineBytes);
+  $('#qMax').textContent = fmt(u.maxFile);
+  $('#qTtl').textContent = u.ttlDays + ' gün sonra';
+  const b = $('#banner');
+  b.className = pct >= 1 ? 'bad' : pct >= .9 ? 'bad' : pct >= .7 ? 'warn' : '';
+  $('#bannerTxt').textContent = pct >= 1 ? 'Bulut kotası doldu. Yeni yüklemeler durdu, doğrudan aktarım çalışıyor.' : pct >= .9 ? `Bulut kotası %${Math.round(pct * 100)} doldu. Eski dosyalar yakında otomatik silinecek.` : `Bulut kotası %${Math.round(pct * 100)} doldu. Yer açmak için eski dosyaları sil.`;
+  return u;
+}
+$('#bannerBtn').onclick = openClean;
+$('#bRefresh').onclick = () => refreshUsage().then(() => toast('Güncellendi'));
+$('#bClean').onclick = openClean;
+async function openClean() {
+  $('#sheet').classList.remove('on'); $('#cleanSheet').classList.add('on');
+  const l = $('#cloudList'); l.innerHTML = '<div class="hint">Yükleniyor…</div>';
+  try {
+    const r = await fetch(WORKER + '/ls', { headers: { 'X-Room': S.room } }); const j = await r.json();
+    j.files.sort((a, b) => a.uploaded - b.uploaded); window._cl = j.files;
+    l.innerHTML = j.files.length ? '' : '<div class="hint">Bulutta dosya yok.</div>';
+    for (const f of j.files) {
+      const it = items.get(f.fid); const d = document.createElement('div'); d.className = 'li';
+      d.innerHTML = `<span class="nm">${esc(it ? it.name : f.fid)}</span><span class="hint">${fmt(f.size)} · ${new Date(f.uploaded).toLocaleDateString('tr-TR')}</span>`;
+      const b = document.createElement('button'); b.className = 'btn bad'; b.textContent = 'Sil';
+      b.onclick = async () => { await delCloud(f.fid); d.remove(); };
+      d.appendChild(b); l.appendChild(d);
+    }
+  } catch (e) { l.innerHTML = '<div class="hint">Liste alınamadı.</div>'; }
+}
+async function delCloud(fid) {
+  await fetch(WORKER + '/f/' + fid, { method: 'DELETE', headers: { 'X-Room': S.room } });
+  if (items.has(fid)) update(ref(db, 'rooms/' + S.room + '/feed/' + fid), { cloud: null });
+  refreshUsage();
+}
+$('#bOld').onclick = async () => { const a = (window._cl || []); for (const f of a.slice(0, Math.ceil(a.length / 2))) await delCloud(f.fid); openClean(); };
+$('#bAll').onclick = async () => { if (!confirm('Buluttaki tüm dosyalar silinsin mi?')) return; for (const f of (window._cl || [])) await delCloud(f.fid); openClean(); };
+$('#bCBack').onclick = () => { $('#cleanSheet').classList.remove('on'); $('#sheet').classList.add('on'); };
+
+$('#bSet').onclick = () => { $('#devName').value = S.name; $('#sheet').classList.add('on'); refreshUsage(); };
+$('#bBack').onclick = () => $('#sheet').classList.remove('on');
+$('#devName').onchange = e => { S.name = e.target.value.trim() || S.name; LS.mag_name = S.name; if (S.room) update(ref(db, 'rooms/' + S.room + '/devices/' + S.dev), { name: S.name }); };
+
+if (!$('#feed').children.length) $('#feed').innerHTML = '<div class="empty"><div class="big">📲 ⇄ 💻</div>Henüz bir şey yok. Aşağıdan mesaj yaz ya da 📎 ile dosya gönder. Bilgisayarda dosyaları pencereye sürükleyebilirsin.</div>';
+boot();
+</script>
+</body>
+</html>
