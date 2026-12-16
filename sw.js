@@ -1,8 +1,9 @@
-// MAG Aktar service worker: kabuk önbelleği + paylaşım hedefi
-const VER = 'v3';
+// MAG Aktar service worker: kabuk önbelleği, çevrimdışı açılış, paylaşım hedefi, bildirim tıklaması
+const VER = '1.1.0';
 const SHELL = `mag-aktar-shell-${VER}`;
 const INBOX = 'mag-aktar-inbox';
 const FILES = ['./', './index.html', './config.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
+const LIBS = ['cdn.jsdelivr.net', 'www.gstatic.com'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -13,6 +14,14 @@ self.addEventListener('activate', e => {
     caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('mag-aktar-shell-') && k !== SHELL).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    for (const c of list) if ('focus' in c) return c.focus();
+    return self.clients.openWindow('./');
+  }));
 });
 
 self.addEventListener('fetch', e => {
@@ -40,22 +49,24 @@ self.addEventListener('fetch', e => {
   }
 
   if (req.method !== 'GET') return;
-  // Firebase / Worker / WebRTC isteklerine dokunma
   const sameOrigin = url.origin === location.origin;
-  const cdn = url.hostname === 'cdn.jsdelivr.net';
-  if (!sameOrigin && !cdn) return;
+  const lib = LIBS.includes(url.hostname);
+  if (!sameOrigin && !lib) return;                       // Firebase / Worker / WebRTC'ye dokunma
+  if (sameOrigin && url.pathname.endsWith('/version.json')) return;   // sürüm bilgisi hep ağdan
 
   e.respondWith((async () => {
     const cache = await caches.open(SHELL);
-    const hit = await cache.match(req, { ignoreSearch: true });
-    // Kendi dosyalarımız: önce ağ (her zaman güncel), çevrimdışıysa önbellek
+    const hit = await cache.match(req, { ignoreSearch: sameOrigin });
     if (sameOrigin) {
+      // Kendi dosyalarımız: önce ağ (hep güncel), çevrimdışıysa önbellek
       try {
         const res = await fetch(req, { cache: 'no-cache' });
         if (res && res.ok) cache.put(req, res.clone());
         return res;
-      } catch (err) { return hit || Response.error(); }
+      } catch (err) { return hit || (req.mode === 'navigate' ? await cache.match('./index.html') : Response.error()) || Response.error(); }
     }
-    return hit || fetch(req).then(res => { if (res && res.ok) cache.put(req, res.clone()); return res; });
+    // Kütüphaneler: önbellek öncelikli, arka planda yenile
+    const net = fetch(req).then(res => { if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone()); return res; }).catch(() => hit);
+    return hit || net;
   })());
 });

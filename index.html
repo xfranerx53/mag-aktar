@@ -83,6 +83,9 @@ input.in{width:100%;background:var(--panel2);border:0;border-radius:10px;padding
 .list{display:flex;flex-direction:column;gap:6px}
 .li{display:flex;align-items:center;gap:10px;background:var(--panel2);border-radius:10px;padding:8px 10px}
 .li .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#upd{display:none;align-items:center;gap:10px;padding:10px 14px;background:#0a3d33;border-top:1px solid #0f6b58;color:#d9fdd3;font-size:14px}
+#upd.on{display:flex}#upd span{flex:1}#upd b{color:#fff}
+#off{display:none;text-align:center;padding:6px;background:#3d151b;color:#ffb3bc;font-size:13px}#off.on{display:block}
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#233138;padding:10px 16px;border-radius:12px;z-index:50;display:none;max-width:88%;box-shadow:0 6px 24px #0008}
 .hint{font-size:12px;color:var(--mut)}
 </style>
@@ -94,8 +97,10 @@ input.in{width:100%;background:var(--panel2);border:0;border-radius:10px;padding
     <div class="t"><b>MAG Aktar</b><small><span class="dot" id="pdot"></span><span id="pstat">Bağlanıyor…</span></small></div>
     <button class="ib" id="bSet" title="Ayarlar ve kota">⚙</button>
   </header>
+  <div id="off">İnternet bağlantısı yok. Bağlanınca otomatik devam eder.</div>
   <div id="banner"><span id="bannerTxt"></span><button id="bannerBtn">Temizle</button></div>
   <div id="feed"></div>
+  <div id="upd"><span id="updTxt"></span><button class="btn" id="updBtn">Güncelle</button></div>
   <footer>
     <button class="ib" id="bAttach" title="Dosya ekle">📎</button>
     <textarea id="inp" rows="1" placeholder="Mesaj yaz veya dosya sürükle"></textarea>
@@ -153,6 +158,17 @@ input.in{width:100%;background:var(--panel2);border:0;border-radius:10px;padding
         <div class="acts"><button class="btn sec" id="bClearFeed">Tüm sohbeti temizle</button></div>
       </div>
       <div class="card">
+        <h3>Uygulama</h3>
+        <div class="row"><span>Kurulu sürüm</span><span id="verNow">—</span></div>
+        <div class="row"><span>Son sürüm</span><span id="verLatest">—</span></div>
+        <div class="hint" id="notes"></div>
+        <div class="acts"><button class="btn sec" id="bCheck">Güncellemeleri denetle</button></div>
+        <div class="row" style="margin-top:10px"><span>Bildirimler</span><button class="btn sec" id="bNotif">—</button></div>
+        <div class="row"><span>Cihaz dosya önbelleği</span><span id="idbUse">—</span></div>
+        <div class="hint">Gönderdiğin ve aldığın dosyalar (100 MB'a kadar) bu cihazda saklanır, uygulamayı kapatsan da sohbetten açılır. Toplam 400 MB'ı geçince en eskiler silinir.</div>
+        <div class="acts"><button class="btn sec" id="bIdbClear">Önbelleği temizle</button></div>
+      </div>
+      <div class="card">
         <h3>Hesap</h3>
         <div class="acts"><button class="btn bad" id="bUnpair">Eşleşmeyi bu cihazdan kaldır</button></div>
       </div>
@@ -204,6 +220,7 @@ import {getDatabase, ref, push, set, update, remove, get, onChildAdded, onChildC
 const $ = s => document.querySelector(s);
 const LS = localStorage;
 const CFG = window.CFG || {};
+const APP_VERSION = '1.1.0';
 const WORKER = (CFG.workerUrl || '').replace(/\/$/, '');
 const CHUNK = 8 * 1024 * 1024;         // bulut parçası
 const P2P_CHUNK = 64 * 1024;           // doğrudan aktarım parçası
@@ -232,6 +249,7 @@ const devices = {};           // id -> {name,online}
 const rx = new Map();         // alıcı durumları
 const tx = new Map();         // gönderen bağlantıları
 let db, myFeedRef, usage = null, iceExtra = null, started = false;
+let txBusy = 0, bootAt = Infinity, wl = null, unread = 0;
 
 if (!CFG.firebase || !CFG.firebase.apiKey) {
   document.body.innerHTML = '<div style="padding:30px;font:16px system-ui;color:#e9edef;background:#0b141a;height:100%">MAG Aktar kurulumu tamamlanmamış (config.js boş).</div>';
@@ -350,7 +368,7 @@ async function boot() {
 }
 
 async function start() {
-  if (started) return; started = true;
+  if (started) return; started = true; bootAt = Date.now() + 3500;
   await authReady;
   const base = 'rooms/' + S.room;
   S.uid = getAuth().currentUser.uid;
@@ -358,6 +376,7 @@ async function start() {
   // Varlık
   const me = ref(db, base + '/devices/' + S.dev);
   onValue(ref(db, '.info/connected'), s => {
+    S.conn = !!s.val(); renderPeers();
     if (s.val()) { onDisconnect(me).update({ online: false, seen: Date.now() }); set(me, { name: S.name, online: true, seen: Date.now(), mobile: isMobile, uid: S.uid }); }
   });
   onValue(ref(db, base + '/devices'), s => {
@@ -379,14 +398,14 @@ async function start() {
   setInterval(refreshUsage, 120000);
   consumeShare();
   if (!LS.mag_name) { setTimeout(() => { $('#devName').value = S.name; $('#sheet').classList.add('on'); $('#devName').focus(); $('#devName').select(); toast('Önce adını yaz, diğer kişiler seni bu adla görür', 6000); }, 600); }
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+  initUpdates();
 }
 
 function renderPeers() {
   const others = Object.entries(devices).filter(([k]) => k !== S.dev);
   const on = others.filter(([, v]) => v.online);
   $('#pdot').classList.toggle('on', on.length > 0);
-  $('#pstat').textContent = !others.length ? 'Henüz başka cihaz yok' : on.length ? on.map(([, v]) => v.name).join(', ') + ' çevrimiçi' : 'Diğer cihaz çevrimdışı' + (WORKER ? ' (dosyalar bulutta bekler)' : '');
+  $('#pstat').textContent = S.conn === false ? 'Bağlantı yok, yeniden deneniyor…' : !others.length ? 'Henüz başka cihaz yok' : on.length ? on.map(([, v]) => v.name).join(', ') + ' çevrimiçi' : 'Diğer cihaz çevrimdışı' + (WORKER ? ' (dosyalar bulutta bekler)' : '');
   const l = $('#devList'); l.innerHTML = '';
   for (const [k, v] of Object.entries(devices)) {
     const d = document.createElement('div'); d.className = 'li';
@@ -413,12 +432,22 @@ function addItem(id, v) {
   if (day !== lastDay) { lastDay = day; const d = document.createElement('div'); d.className = 'day'; d.textContent = day; feed.appendChild(d); }
   const el = document.createElement('div'); el.dataset.id = id;
   els.set(id, el); feed.appendChild(el);
+  if (v.kind === 'file') {
+    rx.set(id, Object.assign(rx.get(id) || {}, { checking: true }));
+    IDB.get(id).then(rec => {
+      if (rec && rec.blob) {
+        if (v.from === S.dev) outbox.set(id, new File([rec.blob], rec.name, { type: rec.mime }));
+        else rx.set(id, Object.assign(rx.get(id) || {}, { url: URL.createObjectURL(rec.blob), p: 1 }));
+      }
+    }).catch(() => { }).finally(() => { const s = rx.get(id); if (s) s.checking = false; renderItem(id); });
+  }
   renderItem(id);
+  if (Date.now() > bootAt && v.from !== S.dev) incoming(v);
   feed.scrollTop = feed.scrollHeight;
   $('#fbCount').textContent = items.size;
 }
 function updItem(id, v) { items.set(id, v); renderItem(id); }
-function delItem(id) { items.delete(id); const e = els.get(id); if (e) e.remove(); els.delete(id); rx.delete(id); $('#fbCount').textContent = items.size; }
+function delItem(id) { IDB.del(id).catch(() => { }); items.delete(id); const e = els.get(id); if (e) e.remove(); els.delete(id); rx.delete(id); $('#fbCount').textContent = items.size; }
 
 function renderItem(id) {
   const v = items.get(id), el = els.get(id); if (!el || !v) return;
@@ -429,12 +458,12 @@ function renderItem(id) {
   const st = rx.get(id) || {};
   let body = '';
   if (v.kind === 'text') {
-    body = `<div class="txt">${linkify(v.text)}</div>`;
+    body = `<div class="txt">${linkify(v.text)}</div><div class="acts"><button class="btn sec" data-a="copy" style="padding:3px 10px;font-size:12px">Kopyala</button>${mine ? '<button class="btn sec" data-a="del" style="padding:3px 10px;font-size:12px">Sil</button>' : ''}</div>`;
   } else {
     const done = st.url || (mine && outbox.has(id));
     const prev = st.url && /^image\//.test(v.mime) ? `<img class="prev" src="${st.url}">` : '';
     body = prev + `<div class="file"><div class="ico">${icoFor(v.name, v.mime)}</div><div class="info"><div class="nm">${esc(v.name)}</div><div class="sz">${fmt(v.size)}${v.cloud ? ' · bulutta' : ''}</div></div></div>`;
-    if (st.busy) body += `<div class="bar"><i style="width:${Math.round((st.p || 0) * 100)}%"></i></div><div class="state">${esc(st.msg || 'Aktarılıyor…')} ${Math.round((st.p || 0) * 100)}%</div>`;
+    if (st.busy) body += `<div class="acts" style="float:right;margin:0"><button class="btn sec" data-a="cancel" style="padding:2px 9px;font-size:12px">İptal</button></div><div class="bar"><i style="width:${Math.round((st.p || 0) * 100)}%"></i></div><div class="state">${esc(st.msg || 'Aktarılıyor…')} ${Math.round((st.p || 0) * 100)}%</div>`;
     else if (st.err) body += `<div class="state err">${esc(st.err)}</div>`;
     else if (v.upl && v.upl.busy) body += `<div class="bar"><i style="width:${Math.round(v.upl.p * 100)}%"></i></div><div class="state">Buluta yükleniyor…</div>`;
     const acts = [];
@@ -448,14 +477,17 @@ function renderItem(id) {
   el.innerHTML = who + body + `<div class="meta"><span>${t}</span></div>`;
   const g = el.querySelector('[data-a=get]'); if (g) g.onclick = () => getFile(id, true);
   const d = el.querySelector('[data-a=del]'); if (d) d.onclick = () => deleteItem(id);
-  if (!mine && v.kind === 'file' && !st.busy && !st.url && !st.err && !st.auto && v.size <= AUTO_MEM_LIMIT && (peersOnline() || v.cloud)) { st.auto = true; rx.set(id, st); getFile(id, false); }
+  const cp = el.querySelector('[data-a=copy]'); if (cp) cp.onclick = () => { navigator.clipboard.writeText(v.text); toast('Kopyalandı', 1500); };
+  const cn = el.querySelector('[data-a=cancel]'); if (cn) cn.onclick = () => cancelRx(id);
+  if (!mine && v.kind === 'file' && !st.busy && !st.checking && !st.url && !st.err && !st.auto && v.size <= AUTO_MEM_LIMIT && (peersOnline() || v.cloud)) { st.auto = true; rx.set(id, st); getFile(id, false); }
 }
-function setRx(id, patch) { const s = Object.assign(rx.get(id) || {}, patch); rx.set(id, s); renderItem(id); }
+function setRx(id, patch) { const s = Object.assign(rx.get(id) || {}, patch); rx.set(id, s); renderItem(id); syncWake(); }
+function cancelRx(id) { const s = rx.get(id); if (!s) return; s.cancel = true; if (s.ctx && s.ctx.fail) s.ctx.fail(new Error('iptal edildi')); else setRx(id, { busy: false, err: 'İptal edildi' }); }
 
 async function deleteItem(id) {
   const v = items.get(id);
   if (v && v.cloud && WORKER) fetch(WORKER + '/f/' + id, { method: 'DELETE', headers: { 'X-Room': S.room } }).then(refreshUsage).catch(() => { });
-  outbox.delete(id);
+  outbox.delete(id); IDB.del(id).catch(() => { });
   await remove(ref(db, 'rooms/' + S.room + '/feed/' + id));
 }
 
@@ -479,7 +511,7 @@ async function sendText(text) {
 async function sendFiles(files) {
   for (const f of files) {
     const r = push(myFeedRef), id = r.key;
-    outbox.set(id, f);
+    outbox.set(id, f); persistFile(id, f, { name: f.name, mime: f.type || 'application/octet-stream' });
     const online = peersOnline();
     await set(r, { kind: 'file', name: f.name, size: f.size, mime: f.type || 'application/octet-stream', from: S.dev, fromName: S.name, ts: Date.now() });
     // Karşı taraf kapalıysa buluta bırak
@@ -489,7 +521,8 @@ async function sendFiles(files) {
     }
   }
 }
-async function uploadCloud(id, f) {
+async function uploadCloud(id, f) { txBusy++; syncWake(); try { await uploadCloud2(id, f); } finally { txBusy--; syncWake(); } }
+async function uploadCloud2(id, f) {
   const u = await refreshUsage();
   if (!u) throw new Error('bulut erişilemiyor');
   if (f.size > u.maxFile) throw new Error('Dosya bulut sınırını (' + fmt(u.maxFile) + ') aşıyor; doğrudan aktarım gerekir');
@@ -552,7 +585,7 @@ async function getFile(id, gesture) {
   if (senderOn) {
     setRx(id, { busy: true, p: 0, msg: 'Bağlanılıyor…', err: null });
     try { await receiveP2P(id, v, gesture); return; }
-    catch (e) { if (!v.cloud) { setRx(id, { busy: false, err: 'Doğrudan bağlantı kurulamadı: ' + e.message + (WORKER ? '' : ' (bulut yedek kurulu değil)') }); return; } }
+    catch (e) { if (e.message === 'iptal edildi') { setRx(id, { busy: false, err: 'İptal edildi', ctx: null }); return; } if (!v.cloud) { setRx(id, { busy: false, err: 'Doğrudan bağlantı kurulamadı: ' + e.message + (WORKER ? '' : ' (bulut yedek kurulu değil)') }); return; } }
   }
   if (v.cloud && WORKER) {
     try { await receiveCloud(id, v); } catch (e) { setRx(id, { busy: false, err: 'Bulut: ' + e.message }); }
@@ -565,6 +598,7 @@ async function receiveCloud(id, v) {
   setRx(id, { busy: true, p: 0, msg: 'Buluttan indiriliyor…', err: null });
   const parts = [];
   for (let i = 0; i < v.cloud; i++) {
+    if (rx.get(id).cancel) { setRx(id, { busy: false, err: 'İptal edildi' }); return; }
     const r = await fetch(`${WORKER}/dl/${id}/${i}`, { headers: { 'X-Room': S.room } });
     if (!r.ok) throw new Error(r.status === 404 ? 'dosya bulutta artık yok (süresi dolmuş)' : r.status);
     parts.push(await r.blob());
@@ -574,6 +608,7 @@ async function receiveCloud(id, v) {
 }
 
 function finish(id, v, blob) {
+  persistFile(id, blob, { name: v.name, mime: v.mime });
   const url = URL.createObjectURL(blob);
   setRx(id, { busy: false, url, p: 1 });
   update(ref(db, 'rooms/' + S.room + '/feed/' + id + '/got'), { [S.dev]: true });
@@ -660,7 +695,8 @@ async function serveFile(m) {
   const dc = pc.createDataChannel('f', { ordered: true });
   dc.binaryType = 'arraybuffer';
   pc.onicecandidate = e => { if (e.candidate) sendSig(m.from, { type: 'ice', fid: m.fid, c: e.candidate.toJSON() }); };
-  const cleanup = () => { tx.delete('s:' + key); setTimeout(() => { try { pc.close(); } catch (e) { } }, 2000); };
+  txBusy++; syncWake();
+  const cleanup = () => { if (!cleanup.done) { cleanup.done = true; txBusy--; syncWake(); } tx.delete('s:' + key); setTimeout(() => { try { pc.close(); } catch (e) { } }, 2000); };
   dc.onmessage = e => { if (typeof e.data === 'string' && JSON.parse(e.data).ok) cleanup(); };
   dc.onopen = async () => {
     if (!file) { dc.send(JSON.stringify({ err: 'Dosya bu cihazın belleğinde yok (sayfa yenilenmiş olabilir)' })); return cleanup(); }
@@ -734,6 +770,125 @@ $('#bCBack').onclick = () => { $('#cleanSheet').classList.remove('on'); $('#shee
 $('#bSet').onclick = () => { $('#devName').value = S.name; $('#sheet').classList.add('on'); refreshUsage(); if (isOwner() && !inv.paused) startInvite(); };
 $('#bBack').onclick = () => { $('#sheet').classList.remove('on'); stopInvite(true); };
 $('#devName').onchange = e => { S.name = e.target.value.trim() || S.name; LS.mag_name = S.name; if (S.room) update(ref(db, 'rooms/' + S.room + '/devices/' + S.dev), { name: S.name }); };
+
+/* ---------------- Cihaz dosya önbelleği (IndexedDB) ---------------- */
+const IDB_CAP = 400 * 1024 * 1024, IDB_LOW = 320 * 1024 * 1024, IDB_MAXFILE = 100 * 1024 * 1024;
+const IDB = (() => {
+  let p;
+  const open = () => p || (p = new Promise((res, rej) => {
+    if (!window.indexedDB) return rej(new Error('IndexedDB yok'));
+    const r = indexedDB.open('mag-aktar', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('files', { keyPath: 'id' });
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  }));
+  const run = async (mode, fn) => {
+    const db = await open();
+    return new Promise((res, rej) => { const t = db.transaction('files', mode); const q = fn(t.objectStore('files')); t.oncomplete = () => res(q && 'result' in q ? q.result : undefined); t.onerror = t.onabort = () => rej(t.error); });
+  };
+  return {
+    put: rec => run('readwrite', s => s.put(rec)),
+    get: id => run('readonly', s => s.get(id)),
+    del: id => run('readwrite', s => s.delete(id)),
+    clear: () => run('readwrite', s => s.clear()),
+    async meta() {
+      const db = await open();
+      return new Promise((res, rej) => { const out = []; const t = db.transaction('files', 'readonly'); const c = t.objectStore('files').openCursor();
+        c.onsuccess = () => { const cur = c.result; if (cur) { const v = cur.value; out.push({ id: v.id, size: v.size, ts: v.ts }); cur.continue(); } };
+        t.oncomplete = () => res(out); t.onerror = () => rej(t.error); });
+    }
+  };
+})();
+async function persistFile(id, blob, info) {
+  try {
+    if (!blob || blob.size > IDB_MAXFILE) return;
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
+    await IDB.put({ id, name: info.name, mime: info.mime, size: blob.size, ts: Date.now(), blob });
+    const m = await IDB.meta(); let tot = m.reduce((a, x) => a + x.size, 0);
+    if (tot > IDB_CAP) { m.sort((a, b) => a.ts - b.ts); for (const x of m) { if (tot <= IDB_LOW) break; await IDB.del(x.id); tot -= x.size; } }
+    updIdbUse();
+  } catch (e) { /* depolama dolu olabilir; sessizce geç */ }
+}
+async function updIdbUse() {
+  try { const m = await IDB.meta(); const tot = m.reduce((a, x) => a + x.size, 0); $('#idbUse').textContent = fmt(tot) + ' / ' + fmt(IDB_CAP) + ' (' + m.length + ' dosya)'; } catch (e) { $('#idbUse').textContent = '—'; }
+}
+$('#bIdbClear').onclick = async () => { if (!confirm('Bu cihazda saklanan dosya kopyaları silinsin mi? Sohbet kayıtları silinmez.')) return; await IDB.clear().catch(() => { }); updIdbUse(); toast('Önbellek temizlendi'); };
+
+/* ---------------- Uyku kilidi, bildirim, rozet ---------------- */
+async function syncWake() {
+  const need = txBusy > 0 || [...rx.values()].some(s => s.busy);
+  try {
+    if (need && !wl && navigator.wakeLock && !document.hidden) { wl = await navigator.wakeLock.request('screen'); wl.addEventListener('release', () => { wl = null; }); }
+    else if (!need && wl) { await wl.release(); wl = null; }
+  } catch (e) { }
+}
+async function notify(title, body) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  try { const reg = await navigator.serviceWorker.ready; await reg.showNotification(title, { body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'mag-aktar', renotify: true }); }
+  catch (e) { try { new Notification(title, { body }); } catch (_) { } }
+}
+function incoming(v) {
+  if (!document.hidden) return;
+  unread++; document.title = '(' + unread + ') MAG Aktar';
+  if (navigator.setAppBadge) navigator.setAppBadge(unread).catch(() => { });
+  notify(v.fromName || 'MAG Aktar', v.kind === 'text' ? v.text.slice(0, 120) : '📎 ' + v.name);
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { unread = 0; document.title = 'MAG Aktar'; if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => { }); syncWake(); }
+});
+function notifLabel() { $('#bNotif').textContent = !('Notification' in window) ? 'Desteklenmiyor' : Notification.permission === 'granted' ? 'Açık' : Notification.permission === 'denied' ? 'Engelli (tarayıcıdan aç)' : 'Aç'; }
+$('#bNotif').onclick = async () => { if ('Notification' in window && Notification.permission === 'default') { await Notification.requestPermission(); } notifLabel(); };
+addEventListener('online', () => $('#off').classList.remove('on'));
+addEventListener('offline', () => $('#off').classList.add('on'));
+if (!navigator.onLine) $('#off').classList.add('on');
+
+/* ---------------- Uygulama içi güncelleme ---------------- */
+const cmpVer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
+let latestInfo = null;
+function showUpdate(j) {
+  $('#updTxt').innerHTML = 'Yeni sürüm mevcut: <b>v' + esc(j.version) + '</b>' + (j.notes && j.notes[0] ? ' · ' + esc(j.notes[0]) : '');
+  $('#upd').classList.add('on');
+}
+function renderVer() {
+  $('#verNow').textContent = 'v' + APP_VERSION;
+  const j = latestInfo;
+  $('#verLatest').textContent = j ? 'v' + j.version + (cmpVer(j.version, APP_VERSION) > 0 ? ' (güncelleme var)' : ' (güncel)') : '—';
+  $('#notes').innerHTML = j && j.notes ? j.notes.map(n => '• ' + esc(n)).join('<br>') : '';
+}
+async function checkUpdate(manual) {
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json(); latestInfo = j; renderVer();
+    if (cmpVer(j.version, APP_VERSION) > 0) { showUpdate(j); if (manual) toast('Yeni sürüm var: v' + j.version); }
+    else { $('#upd').classList.remove('on'); if (manual) toast('En güncel sürümü kullanıyorsun (v' + APP_VERSION + ')'); }
+  } catch (e) { if (manual) toast('Güncelleme denetlenemedi. İnternet bağlantını kontrol et.'); }
+}
+async function applyUpdate() {
+  const busy = txBusy > 0 || [...rx.values()].some(s => s.busy);
+  if (busy && !confirm('Devam eden bir aktarım var. Şimdi güncellersen yarıda kalır. Yine de güncellensin mi?')) return;
+  $('#updBtn').disabled = true; $('#updBtn').textContent = 'Güncelleniyor…';
+  try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch (e) { }
+  try { const ks = await caches.keys(); await Promise.all(ks.filter(k => k.startsWith('mag-aktar-shell-')).map(k => caches.delete(k))); } catch (e) { }
+  location.reload();
+}
+async function initUpdates() {
+  renderVer(); notifLabel(); updIdbUse();
+  if (LS.mag_ver && LS.mag_ver !== APP_VERSION) { checkUpdate(false).then(() => { const n = latestInfo && latestInfo.version === APP_VERSION && latestInfo.notes ? ' · ' + latestInfo.notes[0] : ''; toast('MAG Aktar v' + APP_VERSION + ' sürümüne güncellendi' + n, 6000); }); }
+  LS.mag_ver = APP_VERSION;
+  if ('serviceWorker' in navigator) {
+    try {
+      const reg = await navigator.serviceWorker.register('sw.js');
+      reg.addEventListener('updatefound', () => { const nw = reg.installing; if (nw) nw.addEventListener('statechange', () => { if (nw.state === 'installed' && navigator.serviceWorker.controller) checkUpdate(false); }); });
+    } catch (e) { }
+  }
+  checkUpdate(false);
+  setInterval(() => checkUpdate(false), 15 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(false); });
+}
+$('#updBtn').onclick = applyUpdate;
+$('#bCheck').onclick = () => checkUpdate(true);
+$('#bSet').addEventListener('click', () => { renderVer(); updIdbUse(); notifLabel(); });
+
 
 if (!$('#feed').children.length) $('#feed').innerHTML = '<div class="empty"><div class="big">📲 ⇄ 💻</div>Henüz bir şey yok. Aşağıdan mesaj yaz ya da 📎 ile dosya gönder. Bilgisayarda dosyaları pencereye sürükleyebilirsin.</div>';
 boot();
