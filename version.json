@@ -1,10 +1,8 @@
 {
-  "version": "1.1.0",
+  "version": "1.1.1",
   "date": "2026-12-16",
   "notes": [
-    "Uygulama içi otomatik güncelleme",
-    "Çok kişili davet: 5 dakikada değişen kod",
-    "Dosyalar cihazda saklanır, kapatıp açsan da kalır",
-    "Bildirim, uyku kilidi ve çevrimdışı açılış"
+    "Eski mesajların otomatik temizlenmesi düzeltildi",
+    "Güncelleme denetimi iyileştirildi"
   ]
 }

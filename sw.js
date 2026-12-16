@@ -1,5 +1,5 @@
 // MAG Aktar service worker: kabuk önbelleği, çevrimdışı açılış, paylaşım hedefi, bildirim tıklaması
-const VER = '1.1.0';
+const VER = '1.1.1';
 const SHELL = `mag-aktar-shell-${VER}`;
 const INBOX = 'mag-aktar-inbox';
 const FILES = ['./', './index.html', './config.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
