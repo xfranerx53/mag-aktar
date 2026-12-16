@@ -1,5 +1,5 @@
 // MAG Aktar service worker: kabuk önbelleği + paylaşım hedefi
-const VER = 'v1';
+const VER = 'v2';
 const SHELL = `mag-aktar-shell-${VER}`;
 const INBOX = 'mag-aktar-inbox';
 const FILES = ['./', './index.html', './config.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
@@ -48,10 +48,14 @@ self.addEventListener('fetch', e => {
   e.respondWith((async () => {
     const cache = await caches.open(SHELL);
     const hit = await cache.match(req, { ignoreSearch: true });
-    const fetching = fetch(req).then(res => {
-      if (res && res.ok) cache.put(req, res.clone());
-      return res;
-    }).catch(() => hit);
-    return hit || fetching;
+    // Kendi dosyalarımız: önce ağ (her zaman güncel), çevrimdışıysa önbellek
+    if (sameOrigin) {
+      try {
+        const res = await fetch(req, { cache: 'no-cache' });
+        if (res && res.ok) cache.put(req, res.clone());
+        return res;
+      } catch (err) { return hit || Response.error(); }
+    }
+    return hit || fetch(req).then(res => { if (res && res.ok) cache.put(req, res.clone()); return res; });
   })());
 });
