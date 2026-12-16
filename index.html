@@ -115,7 +115,22 @@ input.in{width:100%;background:var(--panel2);border:0;border-radius:10px;padding
       <div class="card">
         <h3>Bağlı cihazlar</h3>
         <div class="list" id="devList"></div>
-        <div class="acts"><button class="btn" id="bAdd">+ Yeni cihaz ekle</button></div>
+      </div>
+      <div class="card" id="inviteCard" style="display:none">
+        <h3>Davet (sadece kurucu)</h3>
+        <div id="iBody">
+          <div id="iqr" style="background:#fff;border-radius:14px;padding:12px;width:fit-content;margin:4px auto"></div>
+          <div class="code" id="iCode" style="margin-top:10px">••••-••••</div>
+          <p class="hint" id="iCount" style="text-align:center;margin:8px 0 0"></p>
+        </div>
+        <div class="hint" id="iOff" style="display:none">Davetler kapalı. Yeni kişi katılamaz.</div>
+        <div class="acts"><button class="btn sec" id="iCopy">Kodu kopyala</button><button class="btn sec" id="iShare">Paylaş</button><button class="btn bad" id="iToggle">Davetleri durdur</button></div>
+        <div class="hint" style="margin-top:8px">Kod her 5 dakikada değişir ve bu sayfa açıkken geçerlidir. Katılan herkes tüm sohbeti ve dosyaları görür; sadece güvendiğin kişilerle paylaş.</div>
+      </div>
+      <div class="card" id="claimCard" style="display:none">
+        <h3>Kurucu</h3>
+        <div class="hint">Bu odanın henüz bir kurucusu yok. Odayı sen kurduysan bu cihazı kurucu yap; davet kodu üretme yetkisi sadece kurucuda olur.</div>
+        <div class="acts"><button class="btn" id="bClaim">Bu cihazı kurucu yap</button></div>
       </div>
       <div class="card" id="cloudCard">
         <h3>Bulut yedek kotası</h3>
@@ -153,18 +168,20 @@ input.in{width:100%;background:var(--panel2);border:0;border-radius:10px;padding
   <div id="pair">
     <div class="w" id="pairHome">
       <h1>MAG Aktar</h1>
-      <p>Telefon ve bilgisayar arasında dosya, fotoğraf ve not aktar. Hesap yok, ücretsiz.</p>
+      <p>Telefon, bilgisayar ve arkadaşların arasında dosya, fotoğraf ve not aktar. Hesap yok, ücretsiz.</p>
+      <input class="in" id="pName" maxlength="24" placeholder="Adın (diğer kişiler bunu görür)">
       <button class="btn" style="padding:14px" id="pNew">Bu cihazdan yeni eşleşme başlat</button>
       <button class="btn sec" style="padding:14px" id="pJoin">Kodum var, katıl</button>
       <p class="hint" id="pErr"></p>
     </div>
     <div class="w" id="pairShow" style="display:none">
       <h1>Diğer cihazı bağla</h1>
-      <p>Telefonun kamerasıyla QR kodu okut ya da diğer cihazda <b>MAG Aktar</b>'ı açıp bu kodu yaz. Kod 10 dakika geçerli.</p>
+      <p>Katılacak kişi QR kodu okutsun ya da <b>MAG Aktar</b>'ı açıp bu kodu yazsın. Kod her 5 dakikada kendiliğinden değişir.</p>
       <div id="qr"></div>
       <div class="code" id="pCode">••••-••••</div>
+      <p class="hint" id="pCount" style="text-align:center"></p>
       <p class="hint" id="pLink" style="word-break:break-all"></p>
-      <div class="acts"><button class="btn sec" id="pCopy">Bağlantıyı kopyala</button><button class="btn" id="pDone">Sohbete geç</button></div>
+      <div class="acts"><button class="btn sec" id="pCopy">Bağlantıyı kopyala</button><button class="btn sec" id="pShare">Paylaş</button><button class="btn" id="pDone">Sohbete geç</button></div>
     </div>
     <div class="w" id="pairEnter" style="display:none">
       <h1>Koda katıl</h1>
@@ -225,24 +242,77 @@ const app = initializeApp(CFG.firebase);
 db = getDatabase(app);
 const authReady = signInAnonymously(getAuth(app));
 
-/* ---------------- Eşleşme ---------------- */
+/* ---------------- Eşleşme ve davet ---------------- */
+const INVITE_MS = 5 * 60 * 1000;
+const inv = { code: null, exp: 0, timer: null, tick: null, paused: false, busy: false };
 function show(id) { for (const x of ['pairHome', 'pairShow', 'pairEnter']) $('#' + x).style.display = x === id ? '' : 'none'; }
 function fmtCode(c) { return c.slice(0, 4) + '-' + c.slice(4); }
-const joinUrl = room => location.origin + location.pathname + '#join=' + room;
+const inviteUrl = code => location.origin + location.pathname + '#code=' + code;
+const isOwner = () => !!S.uid && S.owner === S.uid;
+function makeQr(el, url) {
+  const q = qrcode(0, 'M'); q.addData(url); q.make();
+  el.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+  const n = q.getModuleCount() * 4; el.querySelector('svg').setAttribute('viewBox', '0 0 ' + n + ' ' + n);
+  el.querySelector('svg').style.cssText = 'display:block;width:200px;height:200px';
+}
+async function rotateInvite() {
+  if (inv.busy || inv.paused || !S.room || !isOwner()) return;
+  inv.busy = true;
+  try {
+    const old = inv.code, code = rnd(8, ALPH), exp = Date.now() + INVITE_MS;
+    const r = ref(db, 'pairs/' + code);
+    await set(r, { room: S.room, exp });
+    onDisconnect(r).remove();
+    if (old) { remove(ref(db, 'pairs/' + old)).catch(() => { }); }
+    inv.code = code; inv.exp = exp; renderInvite();
+  } catch (e) { toast('Davet kodu üretilemedi: ' + e.message, 5000); }
+  inv.busy = false;
+}
+function startInvite() {
+  stopInvite(true); inv.paused = false;
+  rotateInvite();
+  inv.timer = setInterval(rotateInvite, INVITE_MS);
+  inv.tick = setInterval(renderInvite, 1000);
+}
+function stopInvite(keepPaused) {
+  clearInterval(inv.timer); clearInterval(inv.tick); inv.timer = inv.tick = null;
+  if (inv.code) { remove(ref(db, 'pairs/' + inv.code)).catch(() => { }); inv.code = null; }
+  if (!keepPaused) inv.paused = inv.paused;
+}
+function renderInvite() {
+  const off = inv.paused;
+  $('#iBody').style.display = off ? 'none' : ''; $('#iOff').style.display = off ? '' : 'none';
+  $('#iToggle').textContent = off ? 'Davetleri başlat' : 'Davetleri durdur';
+  $('#iToggle').className = 'btn ' + (off ? '' : 'bad');
+  if (!inv.code) return;
+  const left = Math.max(0, Math.ceil((inv.exp - Date.now()) / 1000));
+  const txt = 'Kod ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + ' sonra değişir';
+  const url = inviteUrl(inv.code);
+  if (renderInvite.last !== inv.code) {
+    renderInvite.last = inv.code;
+    $('#pCode').textContent = $('#iCode').textContent = fmtCode(inv.code);
+    $('#pLink').textContent = url;
+    makeQr($('#qr'), url); makeQr($('#iqr'), url);
+  }
+  $('#pCount').textContent = $('#iCount').textContent = txt;
+}
+async function shareInvite() {
+  if (!inv.code) return;
+  const url = inviteUrl(inv.code), text = 'MAG Aktar daveti. Kod: ' + fmtCode(inv.code) + ' (5 dakika geçerli)';
+  if (navigator.share) { try { await navigator.share({ title: 'MAG Aktar daveti', text, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  await navigator.clipboard.writeText(text + '\n' + url); toast('Davet kopyalandı');
+}
 
 async function newPairing() {
   await authReady;
-  if (!S.room) { S.room = rnd(32); LS.mag_room = S.room; }
-  const code = rnd(8, ALPH);
-  await set(ref(db, 'pairs/' + code), { room: S.room, exp: Date.now() + 10 * 60 * 1000 });
-  $('#pCode').textContent = fmtCode(code);
-  const url = joinUrl(S.room);
-  $('#pLink').textContent = url;
-  const q = qrcode(0, 'M'); q.addData(url); q.make();
-  $('#qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
-  $('#qr svg').setAttribute('viewBox', '0 0 ' + q.getModuleCount() * 4 + ' ' + q.getModuleCount() * 4);
-  show('pairShow');
-  $('#pair').classList.add('on');
+  const nm = $('#pName').value.trim(); if (nm) { S.name = nm; LS.mag_name = nm; }
+  if (!S.room) {
+    S.room = rnd(32); LS.mag_room = S.room; S.uid = getAuth().currentUser.uid;
+    await set(ref(db, 'rooms/' + S.room + '/owner'), S.uid);
+    S.owner = S.uid;
+  }
+  show('pairShow'); $('#pair').classList.add('on');
+  startInvite();
 }
 async function joinWithCode(raw) {
   const code = raw.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
@@ -250,22 +320,31 @@ async function joinWithCode(raw) {
   await authReady;
   const s = await get(ref(db, 'pairs/' + code));
   const v = s.val();
-  if (!v || v.exp < Date.now()) throw new Error('Kod geçersiz veya süresi dolmuş');
+  if (!v || v.exp < Date.now() - 90000) throw new Error('Kod geçersiz veya süresi dolmuş. Kurucudan güncel kodu iste.');
   S.room = v.room; LS.mag_room = S.room;
 }
 $('#pNew').onclick = () => newPairing().catch(e => $('#pErr').textContent = e.message);
-$('#pJoin').onclick = () => show('pairEnter');
+$('#pJoin').onclick = () => { const nm = $('#pName').value.trim(); if (nm) { S.name = nm; LS.mag_name = nm; } show('pairEnter'); };
 $('#pBack').onclick = () => show('pairHome');
 $('#pGo').onclick = async () => { try { await joinWithCode($('#pIn').value); $('#pair').classList.remove('on'); start(); } catch (e) { $('#pErr2').textContent = e.message; } };
-$('#pDone').onclick = () => { $('#pair').classList.remove('on'); start(); };
+$('#pDone').onclick = () => { stopInvite(); $('#pair').classList.remove('on'); start(); };
 $('#pCopy').onclick = () => { navigator.clipboard.writeText($('#pLink').textContent); toast('Bağlantı kopyalandı'); };
-$('#bAdd').onclick = () => { $('#sheet').classList.remove('on'); newPairing(); };
-$('#bUnpair').onclick = () => { if (confirm('Bu cihazdaki eşleşme kaldırılsın mı? Diğer cihaz etkilenmez.')) { delete LS.mag_room; location.hash = ''; location.reload(); } };
+$('#pShare').onclick = shareInvite; $('#iShare').onclick = shareInvite;
+$('#iCopy').onclick = () => { if (inv.code) { navigator.clipboard.writeText(fmtCode(inv.code)); toast('Kod kopyalandı'); } };
+$('#iToggle').onclick = () => { if (inv.paused) { startInvite(); } else { inv.paused = true; stopInvite(true); renderInvite.last = null; } renderInvite(); };
+$('#bClaim').onclick = async () => {
+  try { await set(ref(db, 'rooms/' + S.room + '/owner'), S.uid); toast('Bu cihaz artık kurucu'); }
+  catch (e) { toast('Kurucu atanamadı: ' + e.message, 5000); }
+};
+$('#bUnpair').onclick = () => { if (confirm('Bu cihazdaki eşleşme kaldırılsın mı? Diğer cihazlar etkilenmez.')) { delete LS.mag_room; location.hash = ''; location.reload(); } };
 
 /* ---------------- Başlangıç ---------------- */
 async function boot() {
-  const m = location.hash.match(/join=([A-Za-z0-9_-]{20,64})/);
-  if (m) { S.room = m[1]; LS.mag_room = S.room; history.replaceState(null, '', location.pathname + location.search); }
+  const m = location.hash.match(/code=([A-Za-z0-9]{8})/);
+  if (m) {
+    history.replaceState(null, '', location.pathname + location.search);
+    try { await joinWithCode(m[1]); } catch (e) { show('pairHome'); $('#pErr').textContent = e.message; $('#pair').classList.add('on'); return; }
+  }
   if (!S.room) { show('pairHome'); $('#pair').classList.add('on'); return; }
   start();
 }
@@ -274,10 +353,12 @@ async function start() {
   if (started) return; started = true;
   await authReady;
   const base = 'rooms/' + S.room;
+  S.uid = getAuth().currentUser.uid;
+  onValue(ref(db, base + '/owner'), s => { S.owner = s.val(); ownerUi(); renderPeers(); });
   // Varlık
   const me = ref(db, base + '/devices/' + S.dev);
   onValue(ref(db, '.info/connected'), s => {
-    if (s.val()) { onDisconnect(me).update({ online: false, seen: Date.now() }); set(me, { name: S.name, online: true, seen: Date.now(), mobile: isMobile }); }
+    if (s.val()) { onDisconnect(me).update({ online: false, seen: Date.now() }); set(me, { name: S.name, online: true, seen: Date.now(), mobile: isMobile, uid: S.uid }); }
   });
   onValue(ref(db, base + '/devices'), s => {
     for (const k in devices) delete devices[k];
@@ -297,6 +378,7 @@ async function start() {
   refreshUsage();
   setInterval(refreshUsage, 120000);
   consumeShare();
+  if (!LS.mag_name) { setTimeout(() => { $('#devName').value = S.name; $('#sheet').classList.add('on'); $('#devName').focus(); $('#devName').select(); toast('Önce adını yaz, diğer kişiler seni bu adla görür', 6000); }, 600); }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
 }
 
@@ -308,12 +390,17 @@ function renderPeers() {
   const l = $('#devList'); l.innerHTML = '';
   for (const [k, v] of Object.entries(devices)) {
     const d = document.createElement('div'); d.className = 'li';
-    d.innerHTML = `<span class="dot ${v.online ? 'on' : ''}"></span><span class="nm">${esc(v.name || '?')}${k === S.dev ? ' (bu cihaz)' : ''}</span><span class="hint">${v.mobile ? 'telefon' : 'bilgisayar'}</span>`;
-    if (k !== S.dev) { const b = document.createElement('button'); b.className = 'btn sec'; b.textContent = 'Sil'; b.onclick = () => { remove(ref(db, 'rooms/' + S.room + '/devices/' + k)); }; d.appendChild(b); }
+    d.innerHTML = `<span class="dot ${v.online ? 'on' : ''}"></span><span class="nm">${esc(v.name || '?')}${k === S.dev ? ' (bu cihaz)' : ''}${v.uid && v.uid === S.owner ? ' · kurucu' : ''}</span><span class="hint">${v.mobile ? 'telefon' : 'bilgisayar'}</span>`;
+    if (k !== S.dev && isOwner()) { const b = document.createElement('button'); b.className = 'btn sec'; b.textContent = 'Sil'; b.onclick = () => { remove(ref(db, 'rooms/' + S.room + '/devices/' + k)); }; d.appendChild(b); }
     l.appendChild(d);
   }
 }
 const peersOnline = () => Object.entries(devices).filter(([k, v]) => k !== S.dev && v.online).length > 0;
+
+function ownerUi() {
+  $('#inviteCard').style.display = isOwner() ? '' : 'none';
+  $('#claimCard').style.display = S.owner === null && S.room ? '' : 'none';
+}
 
 /* ---------------- Akış ---------------- */
 let lastDay = '';
@@ -644,8 +731,8 @@ $('#bOld').onclick = async () => { const a = (window._cl || []); for (const f of
 $('#bAll').onclick = async () => { if (!confirm('Buluttaki tüm dosyalar silinsin mi?')) return; for (const f of (window._cl || [])) await delCloud(f.fid); openClean(); };
 $('#bCBack').onclick = () => { $('#cleanSheet').classList.remove('on'); $('#sheet').classList.add('on'); };
 
-$('#bSet').onclick = () => { $('#devName').value = S.name; $('#sheet').classList.add('on'); refreshUsage(); };
-$('#bBack').onclick = () => $('#sheet').classList.remove('on');
+$('#bSet').onclick = () => { $('#devName').value = S.name; $('#sheet').classList.add('on'); refreshUsage(); if (isOwner() && !inv.paused) startInvite(); };
+$('#bBack').onclick = () => { $('#sheet').classList.remove('on'); stopInvite(true); };
 $('#devName').onchange = e => { S.name = e.target.value.trim() || S.name; LS.mag_name = S.name; if (S.room) update(ref(db, 'rooms/' + S.room + '/devices/' + S.dev), { name: S.name }); };
 
 if (!$('#feed').children.length) $('#feed').innerHTML = '<div class="empty"><div class="big">📲 ⇄ 💻</div>Henüz bir şey yok. Aşağıdan mesaj yaz ya da 📎 ile dosya gönder. Bilgisayarda dosyaları pencereye sürükleyebilirsin.</div>';
