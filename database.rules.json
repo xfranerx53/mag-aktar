@@ -10,9 +10,18 @@
           ".write": "auth != null && (!data.exists() || data.val() === auth.uid)",
           ".validate": "newData.isString()"
         },
-        "devices": { ".write": "auth != null" },
-        "feed": { ".write": "auth != null" },
-        "sig": { ".write": "auth != null" }
+        "devices": {
+          ".write": "auth != null"
+        },
+        "feed": {
+          ".write": "auth != null",
+          ".indexOn": [
+            "ts"
+          ]
+        },
+        "sig": {
+          ".write": "auth != null"
+        }
       }
     },
     "pairs": {
